@@ -426,7 +426,80 @@ def diagnose(meas: dict, rows: dict) -> dict:
        ``score``; lấy giả thuyết điểm cao nhất.
     """
     # BEGIN TODO 8
-    raise NotImplementedError("TODO 8 chưa làm")
+    names = ("lidar", "radar", "camera")
+    min_n = 10          # cần tối thiểu ngần ấy mẫu sau onset ứng viên
+    gap_s = 1.0         # khoảng trống dài hơn ngưỡng này là dropout
+    thr = 150.0         # ngưỡng báo động giả của thống kê GLR (chọn trên seed tuning, xem báo cáo)
+    keep_frac = 0.5     # giả thuyết đủ mạnh = điểm >= keep_frac * điểm cao nhất
+    cands = []
+
+    # (1) dropout: khoảng trống giữa hai time stamp liên tiếp của cùng một cảm biến
+    t_all = np.asarray(meas.get("t", []), float)
+    s_all = np.asarray(meas.get("sensor", []), int)
+    for code in (0, 1, 2):
+        ts = np.sort(t_all[s_all == code])
+        if len(ts) < 2:
+            continue
+        gaps = np.diff(ts)
+        long_gaps = np.flatnonzero(gaps > gap_s)
+        if len(long_gaps):
+            # onset = time stamp cuối cùng trước khoảng trống đầu tiên; điểm = khoảng trống dài nhất / ngưỡng
+            cands.append({"sensor": names[code], "type": "dropout", "onset": float(ts[long_gaps[0]]),
+                          "score": float(gaps.max() / gap_s), "code": code, "estimate": None})
+
+    # (2) bias và latency: GLR quét onset trên tổng tích luỹ ngược của innovation chuẩn hoá
+    for code in (0, 1, 2):
+        r = rows.get(code) if rows else None
+        if not r or len(r["t"]) < 2 * min_n:
+            continue
+        t = np.asarray(r["t"], float)
+        nu, sd, g = (np.asarray(r[k], float) for k in ("nu", "sd", "g"))
+        nn, gn = nu / sd, g / sd
+        n = len(t)
+        cnt = np.arange(n, 0, -1)
+        suffix = lambda a: np.cumsum(a[::-1], axis=0)[::-1]
+        ok = cnt >= min_n
+        bias_stat = (suffix(nn) ** 2).sum(axis=1) / cnt
+        a, b = suffix((gn * nn).sum(axis=1)), suffix((gn * gn).sum(axis=1))
+        tau = a / np.maximum(b, 1e-12)
+        lat_stat = a ** 2 / np.maximum(b, 1e-12)
+        lat_ok = ok & (tau > 0.1) & (tau < 1.0)
+        i_b = int(np.argmax(np.where(ok, bias_stat, -np.inf)))
+        if bias_stat[i_b] > thr:
+            sl = slice(i_b, None)
+            bias = np.zeros(3)
+            scale = 1.0
+            if code == 2:      # camera: bias bearing cộng, range nhân theo tầm xa
+                zr = np.asarray(r["z_hat"], float)[sl, 0]
+                scale = 1.0 + float(np.sum(nu[sl, 0] * zr) / max(np.sum(zr * zr), 1e-12))
+                bias[1] = float(nu[sl, 1].mean())
+            else:
+                m = nu.shape[1]
+                bias[:min(m, 2)] = nu[sl, :2].mean(axis=0)
+            cands.append({"sensor": names[code], "type": "bias", "onset": float(t[i_b]),
+                          "score": float(bias_stat[i_b] / thr), "code": code,
+                          "estimate": {"bias": bias, "scale": scale}})
+        if lat_ok.any():
+            i_l = int(np.argmax(np.where(lat_ok, lat_stat, -np.inf)))
+            if lat_stat[i_l] > thr:
+                cands.append({"sensor": names[code], "type": "latency", "onset": float(t[i_l]),
+                              "score": float(lat_stat[i_l] / thr), "code": code, "estimate": float(tau[i_l])})
+
+    if not cands:
+        return {"sensor": None, "type": None, "onset": None, "score": 0.0, "code": None,
+                "estimate": None, "candidates": []}
+    # Mỗi cảm biến giữ một loại điểm cao nhất; cảm biến lành bị "vạ lây" qua track hợp nhất có thể có điểm
+    # cao nhưng onset muộn hơn, nên trong các cảm biến đủ mạnh chọn onset sớm nhất.
+    cands.sort(key=lambda c: -c["score"])
+    best = {}
+    for c in cands:
+        best.setdefault(c["code"], c)
+    strong = [c for c in best.values() if c["score"] >= keep_frac * cands[0]["score"]]
+    top = min(strong, key=lambda c: (c["onset"], -c["score"]))
+    ordered = [top] + [c for c in cands if c is not top]
+    out = dict(top)
+    out["candidates"] = ordered
+    return out
     # END TODO 8
 
 
