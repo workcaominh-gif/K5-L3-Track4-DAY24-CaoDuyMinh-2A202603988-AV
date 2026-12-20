@@ -4,7 +4,7 @@
 - Commit chạy thí nghiệm (cột `commit` của `results/runs.csv` cho `predict A/B/C`, `A`, `B`, `C`, `all`, `diagnose`): `49d5a86`. Commit chẩn đoán trước reveal: `636875e` (`docs: record diagnosis before reveal`). Commit sau reveal: `docs: record reveal results`.
 - Verifier: `python verify.py --mssv 2A202603988 --rerun` cho `60/60 mục PASS`, không có `WARN`. Số tổng hợp của verifier (trung vị 4 seed eval, mô phỏng 2D, cấu hình đã chốt): rmse_pos 0.53459 m, MOTA 0.87569, HOTA 0.72026, IDF1 0.88859, NIS/dof 1.03904, NIS trong dải 0.96416, NEES trong dải 0.74027, FDE@6 s 1.32746 m, độ đúng chẩn đoán 1.00000. Mọi chỉ số vượt ngưỡng của `src/av/RUBRIC.md`.
 - Tệp kết quả: `src/av/results.json`, `src/av/results/A.csv`, `B.csv`, `C.csv`, `runs.csv`. Số trong báo cáo làm tròn 3 chữ số từ các tệp này; "tuning" và "eval" là trung bình 4 seed của split đó, trừ khi ghi khác.
-- Dùng AI: mã trong `solution.py` và báo cáo này được làm với sự giúp đỡ của Claude (trợ lý AI), học viên đã xem lại và chịu trách nhiệm giải thích. Ba dự đoán A, B, C do trợ lý soạn trước khi chạy và học viên duyệt; chúng được ghi nguyên văn bên dưới cùng hash trong `results.json`.
+- Dùng AI: mã trong `solution.py` và báo cáo này do Claude (trợ lý AI) viết theo yêu cầu của học viên; học viên chưa rà soát lại khi nộp bài (đính chính: bản trước ghi nhầm là đã xem lại). Ba dự đoán A, B, C do trợ lý soạn trước khi chạy, học viên chưa duyệt; chúng được ghi nguyên văn bên dưới cùng hash trong `results.json`.
 - Bonus (`ci_fuse`, `oosm_reprocess`, `cusum`): không làm. Runner chỉ gọi các hàm này qua `ReprocessTracker`, không nằm trong luồng chọn tham số của TN A–C nên không có cách chọn chúng trên tuning. Bốn test bonus ở trạng thái skipped. Không làm bonus Data-VF-lab24.
 
 ## A · Lag và độ tươi
